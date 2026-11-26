@@ -61,6 +61,8 @@ app.add_middleware(CORSMiddleware, allow_origins=[origin.strip() for origin in s
 
 
 def authorize(request: Request):
+    if not settings.require_sign_in:
+        return
     check_session(request)
     if settings.study_access_code and not hmac.compare_digest(request.headers.get('X-Study-Code', ''), settings.study_access_code):
         raise HTTPException(401, 'Enter the study access code in Settings.')

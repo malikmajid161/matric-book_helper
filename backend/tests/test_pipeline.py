@@ -95,6 +95,7 @@ def test_grounded_response_and_abstention():
 
 
 def test_api_missing_book_auth_and_validation(monkeypatch):
+    monkeypatch.setattr(main.settings, 'require_sign_in', True)
     monkeypatch.setattr(main.settings, 'student_profiles_json', '')
     monkeypatch.setitem(main.state, 'status', 'ready')
     monkeypatch.setitem(main.state, 'catalog', [{'id': 'physics', 'status': 'missing', 'chapters': []}])
@@ -117,6 +118,7 @@ def test_lexical_retrieval_abstains_and_preserves_metadata():
 
 
 def test_named_profile_login_and_protected_download(monkeypatch):
+    monkeypatch.setattr(main.settings, 'require_sign_in', True)
     import hashlib
     import auth
     salt = b'test-profile-salt'

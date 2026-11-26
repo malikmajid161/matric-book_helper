@@ -1,11 +1,11 @@
 # Android Wi-Fi test build
 
-This preview APK uses `http://192.168.1.7:8000` and Expo project
+This preview APK uses `http://192.168.1.23:8000` and Expo project
 `c7fb7019-d357-45a6-8698-d50abfb188e8`. Its installed name is PTB Scholar.
 
 1. Keep the computer and phone on the same Wi-Fi.
 2. Run `backend/start-wifi.ps1` on the computer and keep its terminal open.
-3. Open `http://192.168.1.7:8000/health` on the phone to check connectivity.
+3. Open `http://192.168.1.23:8000/health` on the phone to check connectivity.
 4. Install the APK, sign in from Settings, select a book, and download it once.
 5. Saved PDFs can be opened offline. New AI answers require the backend and internet.
 

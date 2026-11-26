@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     max_distance: float = 0.65
     retrieval_mode: str = 'lexical'
     student_profiles_json: str = ''
+    require_sign_in: bool = False
 
 
 settings = Settings()
