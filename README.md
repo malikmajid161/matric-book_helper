@@ -12,7 +12,7 @@ Current content coverage: Class 10 Chemistry has native text, 174 transcribed qu
 
 Roman Urdu questions are normalized for retrieval; explanations always use simple English. Offline practice quizzes shuffle saved exercise questions and reveal only checked solutions. New AI answers require the backend; offline excerpts and previously saved answers do not.
 
-Named online profiles use server-verified study codes stored as salted scrypt hashes. Ayesha and Huzaifa are configured locally; the remaining two profiles can be added with `backend/tools/set_profile.py`. Deployment requires transferring the hash configuration as a secret. Offline books are device-local and shared on that device; progress belongs to the last selected profile and does not sync between devices. Sessions expire after seven days or a backend restart.
+No sign-in or access code is required. Ayesha and Huzaifa are local progress profiles only. Offline books are device-local and shared on that device; progress does not sync between devices. Legacy authentication helpers remain opt-in for deployments through `REQUIRE_SIGN_IN=true`; the student application does not require them.
 
 ## Run locally
 
