@@ -30,7 +30,7 @@ def initialize():
             from rag.lexical import prepare
             catalog, retriever = prepare(settings.data_dir)
             state.update(catalog=catalog, retriever=retriever,
-                         generator=Generator(settings.gemini_api_key, settings.gemini_model), status='ready')
+                         generator=Generator(settings.gemini_api_key, settings.gemini_model, settings.active_groq_key, settings.groq_model, settings.groq_vision_model), status='ready')
             return
         import chromadb
         from sentence_transformers import SentenceTransformer
@@ -42,7 +42,7 @@ def initialize():
         model = SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2', device='cpu')
         catalog = ingest(settings.data_dir, collection, model)
         state.update(catalog=catalog, retriever=Retriever(collection, model, settings.max_distance),
-                     generator=Generator(settings.gemini_api_key, settings.gemini_model), status='ready')
+                     generator=Generator(settings.gemini_api_key, settings.gemini_model, settings.active_groq_key, settings.groq_model, settings.groq_vision_model), status='ready')
     except Exception:
         log.exception('Textbook initialization failed')
         state.update(status='failed', error='Textbook initialization failed; check server logs.')
@@ -81,7 +81,7 @@ def ready_book(book: str, allow_reader: bool = False):
 
 @app.get('/health')
 def health():
-    return {'status': state['status'], 'ai_configured': bool(settings.gemini_api_key),
+    return {'status': state['status'], 'ai_configured': bool(settings.active_groq_key or settings.gemini_api_key),
             'books_ready': sum(row['status'] == 'ready' for row in state['catalog']), 'error': state['error'], 'retrieval_mode': settings.retrieval_mode}
 
 

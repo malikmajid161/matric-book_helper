@@ -2,6 +2,8 @@
 
 ## Backend: Render / Railway
 
+Groq is the primary online provider; Gemini is the fallback. Configure `GROQ_API_KEY`, `GROQ_MODEL=openai/gpt-oss-120b`, `GROQ_VISION_MODEL=qwen/qwen3.8-27b`, plus the Gemini settings below. Models must be accessible to the deployment account. No provider keys belong in a client build.
+
 1. Connect this repository and choose `backend` as the service root, `Dockerfile` as the Docker build. The default image is lightweight. Use `Dockerfile.semantic` only with a measured memory budget.
 2. Configure server secrets: `GEMINI_API_KEY`, a currently accessible `GEMINI_MODEL`, `STUDENT_PROFILES_JSON` (salted hashes from local configuration), and optional `STUDY_ACCESS_CODE`. Do not publish student codes or hashes in Git.
 3. Set `CORS_ORIGINS` to the exact Vercel production origin and any allowed preview origins, comma-separated. Do not use wildcard origins for private access codes.

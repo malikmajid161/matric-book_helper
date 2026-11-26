@@ -12,6 +12,8 @@ Current content coverage: Class 10 Chemistry has native text, 174 transcribed qu
 
 Roman Urdu questions are normalized for retrieval; explanations always use simple English. Offline practice quizzes shuffle saved exercise questions and reveal only checked solutions. New AI answers require the backend; offline excerpts and previously saved answers do not.
 
+The online tutor tries Groq first and Gemini second, with the same source-only prompt and citation validation. Groq uses a text model for native text and a vision model for scanned textbook page images. Configure `GROQ_API_KEY` (or existing numbered key variables), `GROQ_MODEL` and `GROQ_VISION_MODEL`; keep `GEMINI_API_KEY` for fallback. A rate-limited key cools down; keys are not rotated to evade quotas. Provider failures do not turn an insufficient-evidence answer into a fabricated one. Both providers receive only the question and retrieved textbook excerpts/page images, not your other files.
+
 No sign-in or access code is required. Ayesha and Huzaifa are local progress profiles only. Offline books are device-local and shared on that device; progress does not sync between devices. Legacy authentication helpers remain opt-in for deployments through `REQUIRE_SIGN_IN=true`; the student application does not require them.
 
 ## Run locally

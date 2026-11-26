@@ -1,6 +1,9 @@
 import json
 import re
 import asyncio
+import base64
+import time
+import httpx
 from google import genai
 from google.genai import types
 
@@ -17,6 +20,8 @@ Do not claim that a generated example is an actual textbook exercise.'''
 
 SYSTEM += '''
 Teach in very easy English, using short sentences and one idea per paragraph.
+Do not add extra scientific properties, particle motions, examples or assumptions that
+are absent from the excerpts or original images. Short accurate explanations are preferred.
 Use Markdown level-two headings (##) so the app can display separate study cards.
 For a conceptual question use: ## Short answer, ## Understand it simply,
 ## Why it happens, and ## Remember. Omit any section that has no supporting evidence.
@@ -45,36 +50,96 @@ language. Do not translate equations, change values, or translate a quote while 
 
 
 class Generator:
-    def __init__(self, key, model):
+    def __init__(self, key, model, groq_key='', groq_model='openai/gpt-oss-120b', groq_vision_model='qwen/qwen3.8-27b'):
         self.client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=18000)) if key else None
         self.model = model
+        self.groq_key, self.groq_model, self.groq_vision_model = groq_key, groq_model, groq_vision_model
+        self.cooldown = {}
+
+    @property
+    def configured(self):
+        return bool(self.groq_key or self.client)
+
+    async def _groq(self, payload, images):
+        content = [{'type': 'text', 'text': json.dumps(payload)}]
+        for page in images or []:
+            content.extend([{'type': 'text', 'text': f"Original PDF page {page['page']}, citations {page['citations']}"},
+                {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(page['data']).decode('ascii')}}])
+        body = {'model': self.groq_vision_model if images else self.groq_model,
+                'messages': [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': content}],
+                'temperature': 0, 'max_completion_tokens': 2200, 'response_format': {'type': 'json_object'}}
+        if not images and self.groq_model.startswith('openai/gpt-oss'):
+            body['reasoning_effort'] = 'low'
+        async with httpx.AsyncClient(timeout=14) as client:
+            response = await client.post('https://api.groq.com/openai/v1/chat/completions',
+                headers={'Authorization': f'Bearer {self.groq_key}'}, json=body)
+        if response.status_code == 429:
+            try:
+                delay = float(response.headers.get('retry-after', '60'))
+            except ValueError:
+                delay = 60
+            self.cooldown['groq'] = time.monotonic() + max(1, min(delay, 300))
+        response.raise_for_status()
+        return json.loads(response.json()['choices'][0]['message']['content'])
+
+    async def _gemini(self, payload, images):
+        contents = [json.dumps(payload)]
+        for page in images or []:
+            contents.extend([f"Original textbook PDF page {page['page']}, source citations {page['citations']}:",
+                             types.Part.from_bytes(data=page['data'], mime_type='image/png')])
+        response = await self.client.aio.models.generate_content(model=self.model, contents=contents,
+            config=types.GenerateContentConfig(system_instruction=SYSTEM, temperature=0,
+                max_output_tokens=2200, response_mime_type='application/json'))
+        return json.loads(response.text or '{}')
 
     async def answer(self, query, sources, mode='answer', images=None):
         if not sources:
             return {'answer': 'I could not find enough textbook evidence. Try a specific topic or chapter.', 'supported': False, 'sources': []}
-        if self.client is None:
+        if not self.configured:
             raise RuntimeError('AI is not configured. Reading and search are still available.')
         context = [{'citation': row['citation'], 'excerpt': row['text'],
                     'text_origin': row.get('text_origin', 'native')} for row in sources]
-        contents = [json.dumps({'question': query, 'mode': mode, 'response_language': 'english', 'excerpts': context})]
-        for page in images or []:
-            contents.extend([f"Original textbook PDF page {page['page']}, source citations {page['citations']}:",
-                             types.Part.from_bytes(data=page['data'], mime_type='image/png')])
-        for attempt in range(2):
+        payload = {'question': query, 'mode': mode, 'response_language': 'english', 'excerpts': context}
+        providers = (['groq'] if self.groq_key else []) + (['gemini'] if self.client else [])
+        last_validation = None
+        for provider in providers:
+            if self.cooldown.get(provider, 0) > time.monotonic():
+                continue
             try:
-                response = await self.client.aio.models.generate_content(model=self.model,
-                    contents=contents,
-                    config=types.GenerateContentConfig(system_instruction=SYSTEM, temperature=0,
-                                                        max_output_tokens=1800, response_mime_type='application/json'))
-                break
+                provider_images, provider_sources, provider_payload = images, sources, payload
+                if provider == 'groq' and images:
+                    # Two pages fit the configured free-tier vision input budget.
+                    # Exclude unpictured OCR sources rather than treating them as verified text.
+                    provider_images = images[:2]
+                    pages = {page['page'] for page in provider_images}
+                    provider_sources = [row for row in sources if row.get('page_number') in pages]
+                    provider_payload = {**payload, 'excerpts': [
+                        {'citation': row['citation'], 'excerpt': row['text'][:1000], 'text_origin': row.get('text_origin', 'native')}
+                        for row in provider_sources]}
+                result = await asyncio.wait_for(getattr(self, '_' + provider)(provider_payload, provider_images), timeout=18)
+                answer = self._validate(result, provider_sources)
+                return {**answer, 'provider': provider}
+            except (ValueError, KeyError, TypeError) as error:
+                last_validation = error
+                continue
             except Exception as error:
-                if attempt or getattr(error, 'code', None) not in (500, 502, 503, 504):
-                    raise
-                await asyncio.sleep(1)
-        result = json.loads(response.text or '{}')
+                code = getattr(error, 'code', None)
+                if code == 429:
+                    self.cooldown[provider] = time.monotonic() + 60
+                # Never log HTTP error strings, headers, credentials or textbook data.
+                continue
+        if last_validation:
+            raise ValueError('AI providers did not return valid textbook citations') from None
+        raise RuntimeError('Online tutors are temporarily unavailable. Saved books and checked solutions still work. Please retry shortly.')
+
+    @staticmethod
+    def _validate(result, sources):
         answer, cited = result.get('answer'), result.get('citations')
         if not isinstance(answer, str) or not isinstance(cited, list):
             raise ValueError('Invalid AI response')
+        # Standardize numeric citation glyphs/groups, without changing source IDs.
+        answer = re.sub(r'[【\[]([0-9]+(?:\s*[,，]\s*[0-9]+)*)[】\]]',
+                        lambda match: ' '.join(f'[{value.strip()}]' for value in re.split(r'[,，]', match[1])), answer)
         allowed = {row['citation'] for row in sources}
         inline = {int(number) for number in re.findall(r'\[(\d+)\]', answer)}
         if result.get('supported') is not True:
